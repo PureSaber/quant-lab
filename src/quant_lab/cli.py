@@ -114,7 +114,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         "projects": [
             {"name": "a-share-multifactor", "outputs": "../a-share-multifactor/outputs"},
             {"name": "sklearn-stock-trend", "outputs": "../sklearn-stock-trend/outputs"},
-            {"name": "future_spread", "outputs": "../future_spread_analysis-team-framework/output"},
+            {"name": "quant-futures-spread", "outputs": "../quant-futures-spread/output"},
         ],
     }
     cfg_path.write_text(
