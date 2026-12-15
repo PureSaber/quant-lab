@@ -1,5 +1,17 @@
 # quant-lab
 
+## 先分清三种记录
+
+从仓库根目录按 [Install](#install) 安装。试用本仓可运行
+`python -m pytest -q tests/test_trials.py tests/test_scanner.py`，无需准备外部回测目录。
+
+- **查询已有实验登记** 用 `quant-lab findings --registry PATH_TO_REGISTRY --json`。
+  把 PATH_TO_REGISTRY 换成已有的 TrialRegistry 文件。它保留研究、运行尝试及失败记录。
+- **收集各仓输出** 用下方 scan 命令。扫描结果写入独立索引，默认路径为 `state/experiments.db`。
+  需要单独指定索引时，将 `--db PATH_TO_INDEX` 放在 scan、list 或 compare 前面。
+- **Studio 研究项目** 在工作台管理。Studio 可读取标准运行产物；后台因子研究还需要
+  [滚动研究依赖](docs/rolling-research.md)、独立 Worker 和共享快照。扫描目录不会自动创建 Studio 项目。
+
 Account and study viewers can open `TrialRegistry(path, read_only=True)` to read an
 existing registration without creating directories, tables, or triggers. Missing
 databases fail explicitly. Connections use SQLite `mode=ro` and `query_only`, and
@@ -37,6 +49,9 @@ python -m pip check
 ```
 
 ## Quick start
+
+先核对 configs/default.yaml 中的上游输出目录。相对路径从执行命令的工作目录解析。
+已有配置会由 init 原样保留。下方 run_001 和 run_a、run_b 均为占位符，按实际标准运行目录及 list 返回的编号替换。
 
 ```bash
 quant-lab init
