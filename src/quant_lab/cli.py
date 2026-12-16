@@ -25,10 +25,21 @@ def _default_db() -> Path:
 
 
 def cmd_scan(args: argparse.Namespace) -> int:
-    if args.workspace:
-        runs = scan_workspace(Path(args.workspace))
-    else:
-        runs = scan_outputs_root(Path(args.root), project=args.project or "")
+    try:
+        if bool(args.workspace) == bool(args.root):
+            raise ValueError("Choose exactly one of --workspace or --root")
+        if args.workspace:
+            runs = scan_workspace(Path(args.workspace))
+        else:
+            if not Path(args.root).is_dir():
+                raise FileNotFoundError(f"Outputs directory not found: {args.root}")
+            runs = scan_outputs_root(Path(args.root), project=args.project or "")
+    except (OSError, TypeError, ValueError, yaml.YAMLError) as exc:
+        print(f"未更新索引，原记录保留。{exc}", file=sys.stderr)
+        return 2
+    if not runs:
+        print("目录可读取，未发现可识别的研究记录。原索引未更新。")
+        return 0
 
     store = ExperimentStore(Path(args.db))
     for run in runs:
