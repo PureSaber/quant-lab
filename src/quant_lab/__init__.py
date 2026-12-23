@@ -1,6 +1,6 @@
 """quant_lab — cross-project experiment index and comparison."""
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 from quant_lab.contracts import RunManifest, load_and_validate_run, write_standard_run
 from quant_lab.contracts_v2 import (
     ArtifactRecordV2,
