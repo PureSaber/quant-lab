@@ -144,6 +144,12 @@ def _write_v2(
     )
 
 
+def test_long_research_directory_roundtrip(tmp_path):
+    run = tmp_path / ("deep-" * 18) / ("study-" * 18) / "r1"
+    expected = _write_v2(run)
+    assert load_and_validate_run_v2(run) == expected
+
+
 def test_empty_typed_execution_artifacts_roundtrip(tmp_path):
     frames = _frames(PROFILE_ARTIFACTS_V2[BACKTEST_LEDGER_PROFILE])
     for name in frames:

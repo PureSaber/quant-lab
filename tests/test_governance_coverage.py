@@ -83,7 +83,10 @@ def test_scanner_governance_paths_and_fallbacks(tmp_path: Path) -> None:
     pd.DataFrame({"date": ["2025-01-01", "2025-01-02"], "value": [0, 1]}).to_csv(
         zero_start, index=False
     )
-    assert _metrics_from_capital_curves(zero_start)["total_return"] == 0.0
+    import pytest
+
+    with pytest.raises(ValueError, match="invalid NAV"):
+        _metrics_from_capital_curves(zero_start)
 
     assert _metrics_from_summary(tmp_path / "missing-summary.csv") == {}
     empty_summary = tmp_path / "empty-summary.csv"
