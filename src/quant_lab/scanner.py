@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import csv
 import json
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import yaml
 
@@ -38,27 +40,57 @@ def _read_yaml(path: Path) -> dict:
 
 
 def _metrics_from_capital_curves(path: Path) -> dict:
-    df = pd.read_csv(path)
+    # pandas renames duplicate CSV columns, which would invent strategy names.
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        header = next(csv.reader(handle), [])
+        if (
+            not header
+            or len(set(header)) != len(header)
+            or any(not name.strip() for name in header)
+        ):
+            raise ValueError(f"{path}: missing or duplicate NAV column names")
+        handle.seek(0)
+        df = pd.read_csv(handle)
+    # A non-default index means pandas inferred extra data fields before the header.
+    if not isinstance(df.index, pd.RangeIndex):
+        raise pd.errors.ParserError(f"{path}: unexpected extra NAV fields")
     if df.empty or "date" not in df.columns:
         return {}
     value_cols = [c for c in df.columns if c != "date"]
     if not value_cols:
         return {}
-    col = value_cols[0]
-    series = df[col].astype(float)
-    start = float(series.iloc[0]) if len(series) else 0.0
-    end = float(series.iloc[-1]) if len(series) else 0.0
-    total_return = (end / start - 1.0) if start else 0.0
-    peak = series.cummax()
-    dd = (series - peak) / peak.replace(0, pd.NA)
-    max_dd = float(dd.min()) if not dd.empty else 0.0
-    return {
-        "strategy": col,
-        "start_value": round(start, 4),
-        "end_value": round(end, 4),
-        "total_return": round(total_return, 6),
-        "max_drawdown": round(max_dd, 6),
+    dates = pd.to_datetime(df["date"].astype(str), errors="raise")
+    if dates.isna().any() or dates.duplicated().any():
+        raise ValueError(f"{path}: missing or duplicate NAV dates")
+    ordered = df.assign(date=dates).sort_values("date")
+    strategies = {}
+    for col in value_cols:
+        series = pd.to_numeric(ordered[col], errors="raise").astype(float)
+        start, end = float(series.iloc[0]), float(series.iloc[-1])
+        if not np.isfinite(series).all() or start <= 0 or (series < 0).any():
+            raise ValueError(
+                f"{path}: invalid NAV for {col}, expected positive initial NAV and finite nonnegative observations"
+            )
+        if len(dates) == 1:
+            continue
+        strategies[col] = {
+            "start_value": round(start, 4),
+            "end_value": round(end, 4),
+            "total_return": round(end / start - 1, 6),
+            "max_drawdown": round(float((series / series.cummax() - 1).min()), 6),
+        }
+    if len(dates) == 1:
+        return {"observations": 1, "measurement_status": "insufficient_history"}
+    result = {
+        "strategies": strategies,
+        "start_date": dates.min().isoformat(),
+        "end_date": dates.max().isoformat(),
+        "observations": len(dates),
     }
+    # Old single-strategy callers still get their original scalar fields.
+    if len(strategies) == 1:
+        result.update(strategy=value_cols[0], **strategies[value_cols[0]])
+    return result
 
 
 def _metrics_from_summary(path: Path) -> dict:
@@ -127,7 +159,10 @@ def scan_run(run_path: Path, *, project: str = "") -> ScannedRun | None:
 
     cap = run_path / "capital_curves.csv"
     if cap.is_file() and run_type == "unknown":
-        metrics.update(_metrics_from_capital_curves(cap))
+        curves = _metrics_from_capital_curves(cap)
+        if not curves:
+            raise ValueError(f"{cap}: expected dates and at least one NAV column")
+        metrics.update(curves)
         if run_type == "unknown":
             run_type = "equity_backtest"
 
@@ -231,7 +266,16 @@ def scan_outputs_root(root: Path, *, project: str = "") -> list[ScannedRun]:
 
 
 def load_workspace_config(path: Path) -> dict:
-    return _read_yaml(path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Workspace file not found: {path}")
+    cfg = _read_yaml(path)
+    if (
+        not isinstance(cfg, dict)
+        or not isinstance(cfg.get("projects"), list)
+        or not cfg["projects"]
+    ):
+        raise ValueError(f"{path}: expected a nonempty projects list")
+    return cfg
 
 
 def scan_workspace(config_path: Path) -> list[ScannedRun]:
@@ -239,7 +283,17 @@ def scan_workspace(config_path: Path) -> list[ScannedRun]:
     projects = cfg.get("projects", [])
     all_runs: list[ScannedRun] = []
     for entry in projects:
+        if (
+            not isinstance(entry, dict)
+            or not isinstance(entry.get("outputs"), str)
+            or not entry["outputs"].strip()
+        ):
+            raise ValueError(f"{config_path}: expected project outputs path")
         root = Path(entry["outputs"])
+        if not root.is_dir():
+            raise FileNotFoundError(
+                f"Missing outputs for {entry.get('name', 'project')}: {root.resolve()}"
+            )
         project = entry.get("name", "")
         all_runs.extend(scan_outputs_root(root, project=project))
     return all_runs

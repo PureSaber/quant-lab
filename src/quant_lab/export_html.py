@@ -29,18 +29,41 @@ def render_dashboard(store: ExperimentStore) -> str:
         for key in ("total_return", "max_drawdown", "calmar", "sharpe", "strategy"):
             if key in metrics:
                 metric_bits.append(f"<li><b>{_esc(key)}</b>: {_esc(metrics[key])}</li>")
+        if row.run_type == "equity_backtest" and metrics.get("strategies"):
+            metric_bits = [
+                f"<li>{_esc(name)} · 累计收益 {values['total_return']:.2%} · 最大回撤 {values['max_drawdown']:.2%}</li>"
+                for name, values in metrics["strategies"].items()
+            ]
+            metric_bits.insert(
+                0,
+                f"<li>{_esc(metrics['start_date'][:10])} 至 {_esc(metrics['end_date'][:10])} · {metrics['observations']} 条净值</li>",
+            )
+        comparison = (
+            "可进入可比性校验" if metrics.get("rankable") is True else "仅供查看，未纳入排名"
+        )
+        if row.run_type == "equity_backtest" and not metrics.get("strategies"):
+            metric_bits = []
+            comparison = (
+                "仅一天净值，无法计算区间收益"
+                if metrics.get("observations") == 1
+                else "旧索引尚未核对日期顺序，请重新扫描原始净值"
+            )
         cards.append(
             f"""
             <article class="card">
               <h3>{_esc(row.project)} / {_esc(row.run_id)}</h3>
-              <p class="meta">{_esc(row.run_type)} · {_esc(row.scanned_at)}</p>
-              <p class="path">{_esc(row.run_path)}</p>
-              <ul>{"".join(metric_bits) or "<li>No metrics</li>"}</ul>
+              <p>{comparison}</p>
+              <p class="meta">{_esc(row.run_type)} · 索引更新时间 {_esc(row.scanned_at)}</p>
+              <details><summary>查看来源目录</summary><p class="path">{_esc(row.run_path)}</p></details>
+              <ul>{"".join(metric_bits) or "<li>暂无已核对指标</li>"}</ul>
             </article>
             """
         )
 
-    body = "\n".join(cards) or "<p>No runs indexed yet. Run <code>quant-lab scan</code> first.</p>"
+    body = (
+        "\n".join(cards)
+        or "<p>尚无记录，请先指定输出目录运行 <code>quant-lab scan --root 目录</code>。</p>"
+    )
     factor_panel = ""
     if factor_cards:
         factor_panel = f"""
@@ -50,7 +73,7 @@ def render_dashboard(store: ExperimentStore) -> str:
   </section>
 """
     return f"""<!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8"/>
   <title>quant-lab dashboard</title>
@@ -65,8 +88,8 @@ def render_dashboard(store: ExperimentStore) -> str:
   </style>
 </head>
 <body>
-  <h1>quant-lab dashboard</h1>
-  <p class="sub">{len(rows)} indexed run(s)</p>
+  <h1>研究记录</h1>
+  <p class="sub">共 {len(rows)} 条记录，按索引更新时间展示最近 200 条。更新时间与研究区间分开标注。</p>
   {factor_panel}
   <div class="grid">
     {body}
