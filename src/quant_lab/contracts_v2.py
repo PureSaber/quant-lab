@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 import shutil
 from collections.abc import Mapping, Sequence
@@ -12,8 +13,8 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
+from tempfile import mkdtemp
 from typing import Any
-from uuid import uuid4
 
 import numpy as np
 import pandas as pd
@@ -819,6 +820,19 @@ def _manifest_time_range(records: Sequence[ArtifactRecordV2]) -> dict[str, str |
     return {"start": min(starts) if starts else None, "end": max(ends) if ends else None}
 
 
+def _run_root(run_dir):
+    """Keep extended Windows paths internal, preserving relative manifest paths."""
+    root = Path(run_dir)
+    if os.name != "nt":
+        return root
+    absolute = os.path.abspath(root)
+    if absolute.startswith(("\\\\?\\", "\\\\.\\")) or len(absolute) < 180:
+        return root
+    if absolute.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + absolute[2:])
+    return Path("\\\\?\\" + absolute)
+
+
 def write_standard_run_v2(
     run_dir: Path,
     *,
@@ -878,13 +892,12 @@ def write_standard_run_v2(
     tag_map = _validate_string_map(tags or {}, "tags")
     created_at_value = _validate_created_at(created_at)
 
-    standard_dir = Path(run_dir) / "standard"
+    standard_dir = _run_root(run_dir) / "standard"
     final_dir = standard_dir / "v2"
     if final_dir.exists():
         raise FileExistsError(f"standard/v2 run is immutable and already exists: {final_dir}")
     standard_dir.mkdir(parents=True, exist_ok=True)
-    temp_dir = standard_dir / f".v2-tmp-{uuid4().hex}"
-    temp_dir.mkdir(parents=False, exist_ok=False)
+    temp_dir = Path(mkdtemp(dir=standard_dir, prefix=".v2-"))
     try:
         prepared_frames = {name: _prepare_frame(name, frame) for name, frame in frames.items()}
         _validate_cross_artifact_domain(prepared_frames)
@@ -910,7 +923,8 @@ def write_standard_run_v2(
                 preserve_index=False,
                 safe=True,
             )
-            pq.write_table(table, path)
+            with path.open("xb") as stream:
+                pq.write_table(table, stream)
             records.append(_parquet_record(name, path, prepared, required=name in required_frames))
 
         artifact_names = {record.name for record in records}
@@ -991,7 +1005,8 @@ def _validate_parquet_artifact(base: Path, record: ArtifactRecordV2) -> pd.DataF
     expected_columns = list(ARTIFACT_SCHEMAS_V2[record.name])
     if record.columns != expected_columns:
         raise ValueError(f"Manifest columns invalid for artifact {record.name}")
-    table = pq.read_table(path)
+    with path.open("rb") as stream:
+        table = pq.read_table(stream, use_threads=False)
     if table.column_names != expected_columns or table.num_rows != record.rows:
         raise ValueError(f"Artifact metadata mismatch: {record.name}")
     expected_schema = _arrow_schema(record.name)
@@ -1045,7 +1060,7 @@ def _validate_json_artifact(base: Path, record: ArtifactRecordV2) -> dict[str, A
 
 def load_and_validate_run_v2(run_dir: Path) -> RunManifestV2:
     """Load ``standard/v2`` and verify its manifest, files, schemas and lineage."""
-    base = Path(run_dir) / "standard" / "v2"
+    base = _run_root(run_dir) / "standard" / "v2"
     manifest_path = base / "run_manifest.json"
     checksum_path = base / "run_manifest.sha256"
     if base.is_symlink() or any(path.is_symlink() for path in base.rglob("*")):
