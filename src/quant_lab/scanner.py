@@ -253,9 +253,8 @@ def scan_outputs_root(root: Path, *, project: str = "") -> list[ScannedRun]:
         for marker in ("standard", "capital_curves.csv", "report.html", "performance")
     ):
         item = scan_run(root, project=project)
-        if item:
-            runs.append(item)
-        return runs
+        if item and item.run_type != "unknown":
+            return [item]
 
     for child in sorted(root.iterdir()):
         if child.is_dir() and not child.name.startswith("."):

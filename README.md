@@ -4,14 +4,14 @@
 
 先在仓库根目录执行 `quant-lab scan --root 已有输出目录`，或用 `quant-lab scan --workspace configs/default.yaml`。工作区的相对目录沿用当前命令执行位置，先将示例项目改成实际存在的输出目录。
 
-- 找不到配置或输入目录会退出 2。已有目录没有可识别记录时会提示空结果，已有索引保留。
+- 扫描单次运行时，指定包含 `standard/` 的目录。批量导入时，指定各次运行的共同父目录。例如港股研究总目录含 `report.html` 和多个子运行，扫描会识别下一层的训练、留出期、基准和双倍成本结果。
+- 用 `quant-lab list` 核对项目、运行编号和类型。找不到配置或输入目录时退出 2。没有匹配记录时保留已有索引。
 - 老版 capital_curves.csv 需要日期和净值列。扫描时按日期排列，各策略分别计算。日期重复、净值非有限数、起始净值不为正时停止。只剩一日时不报告区间收益。
 - 老索引不会自动改写。重新扫描来源后再导出网页。标为仅供查看的研究可以查证，不能用作正式排名。
 
 ## 先分清三种记录
 
-从仓库根目录按 [Install](#install) 安装。试用本仓可运行
-`python -m pytest -q tests/test_trials.py tests/test_scanner.py`，无需准备外部回测目录。
+按 [Install](#install) 安装后，可在仓库根目录运行 `python -m pytest -q --no-cov tests/test_trials.py tests/test_scanner.py`，单独检查登记与扫描。完整测试用 `python -m pytest -q`，同时检查全仓覆盖率。
 
 - **查询已有实验登记** 用 `quant-lab findings --registry PATH_TO_REGISTRY --json`。
   把 PATH_TO_REGISTRY 换成已有的 TrialRegistry 文件。它保留研究、运行尝试及失败记录。

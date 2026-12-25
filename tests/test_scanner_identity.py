@@ -5,7 +5,7 @@ import pytest
 
 from quant_lab.contracts import write_standard_run
 from quant_lab.research_v2 import write_exploratory_run_v2
-from quant_lab.scanner import scan_run
+from quant_lab.scanner import scan_outputs_root, scan_run
 from quant_lab.store import ExperimentStore
 
 
@@ -110,3 +110,29 @@ def test_invalid_declared_paper_identity_or_status_is_rejected(tmp_path, update)
 
     with pytest.raises(ValueError, match="decision identity or status"):
         scan_run(run)
+
+
+def test_report_only_root_has_no_run(tmp_path):
+    (tmp_path / "report.html").write_text("overview")
+    assert scan_outputs_root(tmp_path) == []
+
+
+def test_report_root_discovers_immediate_standard_runs(tmp_path):
+    (tmp_path / "report.html").write_text("overview")
+    _standard(tmp_path / "first", 1)
+    _standard(tmp_path / "second", 2)
+    nested = tmp_path / "other"
+    nested.mkdir()
+    _standard(nested / "deeper", 1)
+    records = scan_outputs_root(tmp_path)
+    assert [(r.project, r.run_type) for r in records] == [
+        ("quant-timing", "standard_backtest"),
+        ("quant-fund", "standard_v2_research"),
+    ]
+
+
+def test_recognized_root_takes_precedence_over_children(tmp_path):
+    root = tmp_path / "single"
+    _standard(root, 2)
+    _standard(root / "nested", 1)
+    assert [r.project for r in scan_outputs_root(root)] == ["quant-fund"]

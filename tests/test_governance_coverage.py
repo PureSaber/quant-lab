@@ -155,7 +155,8 @@ def test_scanner_governance_paths_and_fallbacks(tmp_path: Path) -> None:
     direct = tmp_path / "direct"
     direct.mkdir()
     (direct / "report.html").write_text("", encoding="utf-8")
-    assert len(scan_outputs_root(direct)) == 1
+    assert scan_run(direct).run_type == "unknown"
+    assert scan_outputs_root(direct) == []
 
     workspace = tmp_path / "workspace.yaml"
     workspace.write_text(
